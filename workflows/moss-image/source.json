@@ -1,0 +1,6 @@
+{
+  "repository": "https://github.com/OpenMOSS/MOSS-Image",
+  "commit": "1f808b7c4cfd9b72e7d81bbda9b067bc4d306114",
+  "source": "comfyui/moss-image/example_workflows/moss-image-api.json",
+  "sha256": "0b293d18872836bde5dfa9d71acd5bec613f5a805bb44e066f928ee6bb2c5995"
+}

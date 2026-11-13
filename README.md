@@ -21,6 +21,9 @@
 
 任务/发件箱使用SQLite持久化。角色回复摘要与QQ送达分别记录，生成了回复不等于已经发送成功。异常退出保留产物并标记中断，不自动重放外部操作。详细契约见 [任务文档](docs/tasks.md)。
 
+
+图片支持 Krea2、Qwen Image 2.1 文生图及最多三张参考图编辑、MOSS Image SFT 与提示词增强；视频支持首尾帧及原始 MP4 留存和取回。需单独部署相应服务与模型，配置与指令见 [图片与视频](docs/media.md)。
+
 ## 环境与启动
 
 需要Linux/POSIX、Python 3.11+，QQ机器人应用与实际消息/媒体权限，以及模型服务。可选功能另需Pi/Node.js、FFmpeg、Pillow、ComfyUI和相应生成环境。

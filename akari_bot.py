@@ -617,12 +617,23 @@ def handle_event(ev):
                         send_reply(ev, _msg)
                 STORE.save()
                 return
+        if low.startswith(('/视频', '/原视频', '/原片', '/mp4')) and akari_video is not None:
+            _sp = low.find(' ')
+            _q = low[_sp + 1:].strip() if _sp > 0 else ''
+            if CFG.get('dry_run', True):
+                log('DRYRUN raw video -> ' + (_q[:60] or '最新'))
+            else:
+                threading.Thread(target=run_raw_task, args=(ev, _q), daemon=True).start()
+            STORE.save()
+            return
         if low.startswith(('/动', '/gif', '/动图')) and akari_video is not None:
             _sp = low.find(' ')
             vspec = low[_sp + 1:].strip() if _sp > 0 else ''
             if not vspec:
                 tip = ('要让它动什么呀？这样写：'
-                       '/动 @附件 | 她瞫眼并拥抱 | 3秒')
+                       '/动 @附件 | 她眨眼并拥抱 | 3秒；'
+                       '发两张图做首尾帧：/动 @附件 @2 | 从图1变成图2 | 4秒；'
+                       '末尾加个 | mp4 就连原片一起发，要以前做的原片用 /视频 2')
                 if CFG.get('dry_run', True):
                     log('DRYRUN video tip -> ' + tip)
                 else:
@@ -640,7 +651,9 @@ def handle_event(ev):
             sp = low.find(' ')
             spec = low[sp + 1:].strip() if sp > 0 else ''
             if not spec:
-                tip = '画什么呀？比如这样：/画 樱花下的少女 | 3:4'
+                tip = ('比如：/画 樱花下的少女 | 3:4 | qwen image2.1（也可选krea2或moss-image）；'
+                       '要指定大小就再加一段：/画 樱花下的少女 | 3:4 | 1536x2048 | krea2，'
+                       '也认 1080p、2m、2k、高清；编辑时同条消息附上1至3张图。')
                 if CFG.get('dry_run', True):
                     log('DRYRUN image tip -> ' + tip)
                 else:
@@ -668,7 +681,7 @@ def handle_event(ev):
     if akari_stickers is not None and LIB is not None and LIB.items and CFG.get('sticker_enabled', True):
         sysmsg += akari_stickers.hint(LIB, int(CFG.get('sticker_hint_limit', 200)))
     if akari_image is not None and CFG.get('image_enabled', True):
-        sysmsg += akari_image.hint()
+        sysmsg += akari_image.hint(CFG)
     if akari_video is not None and CFG.get('video_enabled', True):
         sysmsg += akari_video.hint()
     _voice_forced = False
@@ -747,7 +760,7 @@ def handle_event(ev):
             _m2 = msgs + [{'role': 'assistant', 'content': reply},
                            {'role': 'user', 'content':
                             '（系统）你刚答应了但没给生图指令。'
-                            '请立刻补一行 IMAGE: 提示词 | 比例。'}]
+                            '请立刻补一行 IMAGE: 提示词 | 比例 | 尺寸。'}]
             with _llm_sem:
                 _r2 = call_llm(_m2)
             if _r2 and 'IMAGE:' in _r2:
@@ -757,8 +770,10 @@ def handle_event(ev):
     if akari_image is not None:
         reply, _imq = akari_image.extract(reply)
     _vdq = []
+    _rfq = []
     if akari_video is not None:
         reply, _vdq = akari_video.extract(reply)
+        reply, _rfq = akari_video.extract_raw(reply)
     _voq = None
     if akari_voice is not None:
         reply, _voq = akari_voice.extract(reply)
@@ -779,6 +794,8 @@ def handle_event(ev):
             log('DRYRUN would generate image -> ' + _s[:120])
         for _s in _vdq:
             log('DRYRUN would render gif -> ' + _s[:120])
+        for _q in _rfq:
+            log('DRYRUN would send raw mp4 -> ' + repr(_q or '最新')[:60])
         hist.append({'role': 'assistant', 'name': CFG.get('bot_name', '赤座灯里'), 'text': reply, 'ts': time.time()})
         STORE.save()
         return
@@ -791,6 +808,15 @@ def handle_event(ev):
         threading.Thread(target=run_image_task, args=(ev, _imq[0]), daemon=True).start()
     if _vdq and akari_video is not None and CFG.get('video_enabled', True):
         threading.Thread(target=run_video_task, args=(ev, _vdq[0]), daemon=True).start()
+    if akari_video is not None and CFG.get('video_raw_enabled', True):
+        # 模型没发 MP4 行，但对方自己开口要原片 -> 也算（正在做新动图的不算）
+        if not _rfq and not _vdq:
+            _auto = akari_video.wants_raw(ev.get('content') or '')
+            if _auto is not None:
+                _rfq = [_auto]
+                log('video raw auto-detected from text -> ' + repr(_auto or '最新')[:40])
+        for _q in _rfq[:1]:
+            threading.Thread(target=run_raw_task, args=(ev, _q), daemon=True).start()
     if akari_voice is not None and CFG.get('voice_enabled', True):
         if _voq:
             log('voice queued: ' + repr(_voq)[:160])
@@ -847,6 +873,17 @@ def run_video_task(ev, spec):
             send_reply(ev, tip)
     except Exception:
         log('video task error ' + traceback.format_exc()[:300])
+
+
+def run_raw_task(ev, query=''):
+    """把之前那条动图的原片（mp4）找回来发回去；发不出去才发文字。"""
+    try:
+        ok, info, sent = akari_video.request_raw(CFG, log, ev, query, get_token)
+        if sent or not info or CFG.get('dry_run', True):
+            return
+        send_reply(ev, info if ok else '（' + info + '）')
+    except Exception:
+        log('raw video task error ' + traceback.format_exc()[:300])
 
 
 def event_allowed(ev):

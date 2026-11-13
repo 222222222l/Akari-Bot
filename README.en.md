@@ -21,6 +21,9 @@ The persona model interprets requests and dispatches through `akari_task`; the b
 
 Tasks/outbox state persist in SQLite. Generated summaries and QQ delivery are tracked separately: a reply is not proof of successful delivery. Unexpected termination preserves artifacts and marks interruption rather than replaying external operations automatically. See [task contracts](docs/tasks.md).
 
+
+Images support Krea2, Qwen Image 2.1 generation/editing with up to three references, and MOSS Image SFT with prompt enhancement. Video supports first/last frames and MP4 retrieval. These require separately configured services and models; see the [image/video guide (Chinese)](docs/media.md).
+
 ## Requirements and startup
 
 Requires Linux/POSIX, Python 3.11+, a QQ Bot application with relevant message/media permissions, and a model service. Optional features need Pi/Node.js, FFmpeg, Pillow, ComfyUI, and their generation environments.

@@ -46,8 +46,21 @@ field('split_len', '单条消息字符数', 'int', 900, 'chat', 100, 2000)
 field('max_chunks', '单次最多消息数', 'int', 3, 'chat', 1, 10)
 field('sticker_cooldown_secs', '表情冷却（秒）', 'int', 90, 'chat', 0, 86400)
 field('sticker_max_per_reply', '每次最多表情数', 'int', 1, 'chat', 1, 5)
+field('image_default_model', '默认生图模型', 'select', 'krea2', 'media', options=[['krea2', 'Krea2'], ['qwen-image-2.1', 'Qwen Image 2.1'], ['moss-image', 'MOSS Image SFT']])
+field('image_prompt_refine', '生图提示词润色', 'bool', True, 'media', help='默认使用 Qwen3.8-27B；MOSS 使用官方 prompt-enhancer 技能及编译器，失败时使用原始提示词。')
+field('image_prompt_model', '提示词润色模型', 'str', 'Qwen3.8-27B', 'media', 1, 160)
+field('image_size_enabled', '允许指定出图尺寸', 'bool', True, 'media',
+      help='关掉后 “1024x1536、1080p、2k” 这类尺寸参数会被忽略，统一用比例加固定百万像素。')
+field('moss_image_timeout', 'MOSS Image 生成超时（秒）', 'int', 600, 'media', 30, 1800)
+field('qwen_image_timeout', 'Qwen Image 生成超时（秒）', 'int', 600, 'media', 30, 1800)
 for key, label, default, lo, hi in [
-    ('image_megapixels', '图片分辨率（百万像素）', 1., .1, 4),
+    ('image_megapixels', '图片默认分辨率（百万像素）', 1., .1, 4),
+    ('image_size_max_pixels', '指定尺寸上限（总像素，百万）', 4.2, .1, 16),
+    ('moss_image_max_pixels', 'MOSS 尺寸上限（总像素，百万）', 2., .1, 8),
+    ('image_size_multiple', '尺寸对齐（像素倍数）', 16, 8, 64),
+    ('image_size_min_side', '指定尺寸最短边（像素）', 256, 64, 2048),
+    ('image_size_max_side', '指定尺寸最长边（像素）', 4096, 512, 8192),
+    ('image_max_send_bytes', '图片发送大小上限（字节）', 4194304, 524288, 10485760),
     ('image_timeout', '图片生成超时（秒）', 180, 30, 1800),
     ('image_cooldown_secs', '图片冷却（秒）', 120, 0, 86400),
     ('image_wait_secs', '图片等待上限（秒）', 240, 30, 3600),
@@ -58,8 +71,20 @@ for key, label, default, lo, hi in [
     ('video_default_secs', '默认视频时长（秒）', 3, 1, 30),
     ('video_secs_min', '最短视频时长（秒）', 2, 1, 30),
     ('video_secs_max', '最长视频时长（秒）', 5, 1, 30),
+    ('video_raw_keep', '原片留存条数', 20, 1, 200),
+    ('video_mp4_crf', '原片画质（CRF，越小越清楚也越大）', 19, 12, 32),
 ]:
     field(key, label, 'float' if isinstance(default, float) else 'int', default, 'media', lo, hi)
+field('video_flf_enabled', '首尾帧生成', 'bool', True, 'media',
+      help='两张图分别当开头和结尾，中间由模型补出过渡；关闭后只用第一张图。')
+field('video_flf_fallback_i2v', '首尾帧失败退回单帧', 'bool', True, 'media',
+      help='首尾帧出片失败时改用首帧做普通图生视频，而不是直接报错。')
+field('video_keep_mp4', '保存原片 mp4', 'bool', True, 'media',
+      help='每次生动图时顺手存一份 h264 原片（比 GIF 清楚得多也小得多），之后可以说“刚才那条的 mp4 发我”要回去。')
+field('video_raw_enabled', '允许取回原片', 'bool', True, 'media',
+      help='关闭后 /视频 与自然语言要原片都不再响应，已存的文件也不发。')
+field('video_send_raw_default', '生成时默认附送原片', 'bool', False, 'media',
+      help='打开后每条动图都 GIF + mp4 一起发（对方没说也要发，比较占流量）。')
 for key, label, default, lo, hi in [
     ('voice_cooldown_secs', '语音冷却（秒）', 240, 0, 86400),
     ('voice_max_chars', '语音文本上限', 160, 10, 1000),

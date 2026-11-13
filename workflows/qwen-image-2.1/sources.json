@@ -1,0 +1,14 @@
+{
+  "repository": "https://github.com/Comfy-Org/workflow_templates",
+  "tree_sha": "371a7b7171bbd11e9cc92ef615ba5ad223d7e5b4",
+  "templates": {
+    "t2i": {
+      "url": "https://github.com/Comfy-Org/workflow_templates/blob/371a7b7171bbd11e9cc92ef615ba5ad223d7e5b4/templates/image_qwen_image_2_1_t2i.json",
+      "sha256": "d33a6b36d530756e26ef4e25beb17d950daaea09d295475cd65f97f5d0af3b41"
+    },
+    "edit": {
+      "url": "https://github.com/Comfy-Org/workflow_templates/blob/371a7b7171bbd11e9cc92ef615ba5ad223d7e5b4/templates/image_qwen_image_2_1_image_edit.json",
+      "sha256": "d6dd8695469c20ca5e77b4bddf981b898ee0e034f0cfc5840c86f15b812ca081"
+    }
+  }
+}

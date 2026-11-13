@@ -4,11 +4,14 @@ from html.parser import HTMLParser
 import gzip
 import io
 import json
+from pathlib import Path
 import urllib.error
 import re
 import urllib.parse
 import urllib.request
 import akari_delivery
+import akari_errors
+import akari_upload
 
 UA = ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/124.0 Safari/537.36')
@@ -161,37 +164,80 @@ def qq_upload_image(api_base, app_id, token, target, data, scene='group'):
             'srv_send_msg': False}
     seg = 'groups' if scene == 'group' else 'users'
     url = api_base + '/v2/' + seg + '/' + target + '/files'
-    req = urllib.request.Request(url, data=json.dumps(body).encode(), method='POST',
-                                 headers={'Authorization': 'QQBot ' + token,
-                                          'X-Union-Appid': str(app_id),
-                                          'Content-Type': 'application/json'})
-    d = json.load(urllib.request.urlopen(req, timeout=60))
+    d = _qq_post(url, body, token, app_id, timeout=60)
     if not d.get('file_info'):
         raise RuntimeError('upload no file_info: ' + json.dumps(d, ensure_ascii=False)[:200])
     return d.get('file_uuid'), d['file_info']
 
 
-def qq_send_image(api_base, app_id, token, target, file_info, msg_id='', scene='group', _log=None):
+def _qq_post(url, body, token, app_id, timeout=60):
+    """POST 一个 QQ 接口；失败抓出 code/message，让上层能区分能不能重试。"""
+    req = urllib.request.Request(url, data=json.dumps(body).encode(), method='POST',
+                                 headers={'Authorization': 'QQBot ' + token,
+                                          'X-Union-Appid': str(app_id),
+                                          'Content-Type': 'application/json'})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as response:
+            status, data = response.status, json.load(response)
+    except urllib.error.HTTPError as exc:
+        status = exc.code
+        try:
+            data = json.loads(exc.read(4096))
+        except (ValueError, OSError):
+            data = {}
+    except Exception as exc:
+        raise akari_errors.DeliveryError('QQ 请求异常：%s' % type(exc).__name__, retryable=True) from exc
+    code = str(data.get('code') or '')
+    if not (200 <= status < 300 and code in ('', '0')):
+        message = str(data.get('message') or '接口拒绝请求')[:240]
+        raise akari_errors.DeliveryError('QQ HTTP %s code=%s：%s' % (status, code, message),
+                                         retryable=(status == 429 or status >= 500),
+                                         code=code or str(status))
+    return data
+
+
+def qq_upload_file(api_base, app_id, token, target, path, scene='group', cfg=None, log=None,
+                   file_type=None):
+    """上传本地视频/音频/文件，返回 file_info。file_type 不传就按后缀认。
+
+    1MB 以内直接 base64；大的走官方 prepare → COS 分片 → finish → files，
+    任务附件那条路用的同一套协议，不会把凭据送到 COS。"""
+    cfg = cfg or {}
+    path = Path(path)
+    size = path.stat().st_size
+    seg = 'groups' if scene == 'group' else 'users'
+    route = api_base.rstrip('/') + '/v2/' + seg + '/' + target
+    file_type = file_type or akari_delivery.media_type(path)
+    post = lambda url, body, timeout=60: _qq_post(url, body, token, app_id, timeout)
+    if size <= 1024 * 1024:
+        with path.open('rb') as stream:
+            raw = stream.read()
+        uploaded = post(route + '/files', dict(file_type=file_type,
+            file_data=base64.b64encode(raw).decode('ascii'), file_name=path.name, srv_send_msg=False))
+    else:
+        uploaded = akari_upload.ChunkedUploader(post, cfg).upload(route, path, file_type, {}, lambda r: None)
+    if log:
+        log('qq upload %s type=%d %.2f MB' % (path.name, file_type, size / 1048576))
+    return uploaded.get('file_info') or uploaded.get('file_uuid')
+
+
+def qq_send_media(api_base, app_id, token, target, file_info, msg_id='', scene='group', _log=None):
+    """发一条富媒体消息（图、视频、文件都是 msg_type=7）。"""
     seg = 'groups' if scene == 'group' else 'users'
     url = api_base + '/v2/' + seg + '/' + target + '/messages'
     body = {'msg_type': 7, 'media': {'file_info': file_info}}
     if msg_id:
         body.update(akari_delivery.reply_fields(dict(scene=scene, msg_id=msg_id,
                     group_openid=target if scene == 'group' else '', user_openid=target)))
-    req = urllib.request.Request(url, data=json.dumps(body).encode(), method='POST',
-                                 headers={'Authorization': 'QQBot ' + token,
-                                          'X-Union-Appid': str(app_id),
-                                          'Content-Type': 'application/json'})
     try:
-        d = json.load(urllib.request.urlopen(req, timeout=40))
-    except urllib.error.HTTPError as e:
-        body = ''
-        try:
-            body = e.read().decode('utf-8', 'replace')
-        except Exception:
-            pass
-        raise RuntimeError('http %s body=%s' % (e.code, body[:300]))
+        d = _qq_post(url, body, token, app_id, timeout=40)
+    except akari_errors.DeliveryError as exc:
+        raise RuntimeError(str(exc)) from exc
     out = json.dumps(d, ensure_ascii=False)[:200]
     if _log:
         _log('media send resp ' + out)
     return bool(d.get('id')), out
+
+
+def qq_send_image(api_base, app_id, token, target, file_info, msg_id='', scene='group', _log=None):
+    return qq_send_media(api_base, app_id, token, target, file_info, msg_id, scene, _log)

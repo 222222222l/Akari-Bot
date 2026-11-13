@@ -19,6 +19,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
+          python -m pip install -r requirements-optional.txt
           npm install -g @earendil-works/pi-coding-agent@0.85.1
       - name: Python regression
         run: python3 -m unittest discover -s tests -v
