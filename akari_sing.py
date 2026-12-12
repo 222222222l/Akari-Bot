@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Deterministic singing pipeline supervised by TaskService's process group."""
-import fcntl
 import hashlib
 import json
 import math
@@ -136,6 +135,10 @@ def perform(operation, task, output, cfg):
         if mode == 'yue' and score is None:
             require_file(cfg['sheetsage_python'], '转谱环境')
             require_file(Path(cfg['sheetsage_repo']) / 'infer.py', 'SheetSage2')
+    try:
+        import fcntl
+    except ImportError as exc:
+        raise RuntimeError('本机缺少 POSIX 文件锁，不能启动音乐推理') from exc
     work = task / 'music-work'
     work.mkdir(exist_ok=False)
     env = dict(os.environ, HF_HOME=str(Path(cfg['root']) / 'hf-cache'), PYTHONUNBUFFERED='1', OMP_NUM_THREADS='4')

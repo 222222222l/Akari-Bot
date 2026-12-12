@@ -1,5 +1,4 @@
 """Bounded task workers with stream progress and process-group cancellation."""
-import fcntl
 import hashlib
 import json
 import mimetypes
@@ -24,6 +23,10 @@ def process_stamp(pid):
         return Path('/proc/%s/stat' % pid).read_text().rsplit(')', 1)[1].split()[19]
     except (OSError, IndexError):
         return None
+
+
+def supports_process_groups():
+    return callable(getattr(os, 'killpg', None)) and hasattr(signal, 'SIGKILL')
 
 
 def kill_group(pid):
@@ -80,6 +83,15 @@ class TaskService:
         self.lock_file = None
 
     def start(self):
+        # Reading the queue and parsing events are also used on non-Linux hosts.
+        if not supports_process_groups():
+            if self.cfg.get('dry_run', True):
+                return
+            raise RuntimeError('当前系统不支持 POSIX 进程组，不能启动任务执行器')
+        try:
+            import fcntl
+        except ImportError as exc:
+            raise RuntimeError('本机缺少 POSIX 文件锁，不能启动任务执行器') from exc
         self.lock_file = (self.store.root / 'task-worker.lock').open('a')
         try:
             fcntl.flock(self.lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -228,6 +240,9 @@ class TaskService:
         try:
             if self.cfg.get('dry_run', True):
                 status, error = 'cancelled', 'dry_run：未执行任务'
+                return
+            if not supports_process_groups():
+                status, error = 'failed', '当前系统不支持 POSIX 进程组，未读取附件或启动子进程。'
                 return
             files, input_errors = self.input_files(job)
             helper = Path(__file__).with_name('akari_report.py')

@@ -153,6 +153,20 @@ class WorkerTests(unittest.TestCase):
         self.assertTrue(b['result'].startswith('B\n'))
         self.assertTrue(c['result'].startswith('C\n'))
 
+    def test_unsupported_worker_does_not_claim_or_download(self):
+        job = self.submit('offline')
+        with patch('akari_worker.supports_process_groups', return_value=False), patch.object(
+            self.service, 'input_files'
+        ) as inputs, patch('akari_worker.subprocess.Popen') as launch:
+            with self.assertRaisesRegex(RuntimeError, 'POSIX'):
+                self.service.start()
+            self.assertEqual(self.db.get(job['id'])['status'], 'queued')
+            failed = self.run_one(job)
+            self.assertEqual(failed['status'], 'failed')
+            self.assertIn('POSIX', failed['error'])
+            inputs.assert_not_called()
+            launch.assert_not_called()
+
     def test_dry_run_service_leaves_queue_unexecuted(self):
         self.cfg['dry_run'] = True
         job = self.submit('success')
